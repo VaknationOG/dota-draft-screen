@@ -105,7 +105,9 @@
 (function () {
   "use strict";
   var tg = window.Telegram && window.Telegram.WebApp;
-  var inTelegram = !!(tg && tg.initData);
+  // initData is empty when opened from a reply-keyboard button (the only launch where sendData works),
+  // so detect Telegram by its platform instead.
+  var inTelegram = !!(tg && tg.platform && tg.platform !== "unknown");
   var ROLE_NAMES = ["Carry", "Mid", "Offlane", "Soft sup", "Hard sup"];
   var ATTRS = [["any", "All"], ["str", "Str"], ["agi", "Agi"], ["int", "Int"], ["all", "Uni"]];
   // short names and nicknames people type (the bot understands more; this is for the search box)
@@ -248,11 +250,24 @@
     });
   }
 
+  function showNote(text) {
+    if (inTelegram && tg.showAlert) { try { tg.showAlert(text); return; } catch (e) {} }
+    $("fallback").style.display = "block"; $("note").textContent = text;
+  }
+
   function ready() { return count("enemy") + count("ally") > 0; }
 
   function submit() {
     if (!ready()) return;
-    if (inTelegram) tg.sendData(payload());
+    if (inTelegram) {
+      try {
+        // initData is only filled for menu/link launches, where Telegram ignores sendData
+        if (tg.initData) throw new Error("not a keyboard launch");
+        tg.sendData(payload());
+      } catch (e) {
+        showNote("Open this screen with the Open draft screen button under the chat's text box (send /start if it's hidden).");
+      }
+    }
     else $("note").textContent = "Preview only. Open this from the bot in Telegram to get picks. Data: " + payload();
   }
 
