@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Draft</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root {
+    --bg: var(--tg-theme-bg-color, #12151b);
+    --panel: var(--tg-theme-secondary-bg-color, #1b2029);
+    --text: var(--tg-theme-text-color, #e8eaee);
+    --muted: var(--tg-theme-hint-color, #8a93a3);
+    --accent: var(--tg-theme-button-color, #c9a227);
+    --accent-text: var(--tg-theme-button-text-color, #12151b);
+    --enemy: #d4473b;
+    --ally: #4caf50;
+    --slot: #262c37;
+    --radius: 8px;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 14px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  body { padding: 12px 12px 88px; max-width: 560px; margin: 0 auto; }
+  h2 { font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase;
+    margin: 14px 0 6px; display: flex; align-items: center; gap: 6px; }
+  h2 .dot { width: 8px; height: 8px; border-radius: 50%; }
+  h2 small { margin-left: auto; font-weight: 400; text-transform: none; letter-spacing: 0; color: var(--muted); }
+
+  .team { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  .slot { position: relative; aspect-ratio: 16 / 10; border-radius: var(--radius); background: var(--slot);
+    border: 2px solid transparent; overflow: hidden; cursor: pointer; display: flex;
+    align-items: center; justify-content: center; color: var(--muted); font-size: 20px;
+    transition: border-color .12s, transform .12s; }
+  .slot img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .slot .label { position: absolute; left: 0; right: 0; bottom: 0; font-size: 9px; line-height: 1.2;
+    padding: 8px 3px 2px; color: #fff; background: linear-gradient(transparent, rgba(0,0,0,.8));
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; }
+  .slot .x { position: absolute; top: 2px; right: 2px; width: 18px; height: 18px; border-radius: 50%;
+    background: rgba(0,0,0,.65); color: #fff; font-size: 12px; line-height: 18px; text-align: center; }
+  .enemy .slot.active { border-color: var(--enemy); transform: scale(1.04); }
+  .ally .slot.active { border-color: var(--ally); transform: scale(1.04); }
+  .slot.me { cursor: default; flex-direction: column; font-size: 11px; color: var(--text);
+    border: 2px dashed var(--accent); background: transparent; }
+  .slot.me b { font-size: 18px; color: var(--accent); line-height: 1; }
+
+  .roles { display: flex; gap: 6px; }
+  .roles button { flex: 1; padding: 7px 0; border-radius: var(--radius); border: 1px solid var(--slot);
+    background: var(--panel); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
+  .roles button span { display: block; font-size: 9px; color: var(--muted); }
+  .roles button.on { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+  .roles button.on span { color: inherit; opacity: .75; }
+
+  .picker { margin-top: 14px; background: var(--panel); border-radius: 12px; padding: 10px; }
+  .picker-head { display: flex; gap: 6px; margin-bottom: 8px; }
+  .picker-head input { flex: 1; min-width: 0; padding: 8px 10px; border-radius: var(--radius);
+    border: 1px solid var(--slot); background: var(--bg); color: var(--text); font: inherit; outline: none; }
+  .attrs { display: flex; gap: 4px; margin-bottom: 8px; }
+  .attrs button { flex: 1; padding: 5px 0; border-radius: 6px; border: 0; background: var(--bg);
+    color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; }
+  .attrs button.on { color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
+  .target { font-size: 12px; color: var(--muted); margin-bottom: 8px; }
+  .target b { color: var(--text); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 5px; }
+  .hero { position: relative; aspect-ratio: 16 / 10; border-radius: 6px; overflow: hidden; cursor: pointer;
+    background: var(--slot); border: 0; padding: 0; }
+  .hero img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .hero span { position: absolute; left: 0; right: 0; bottom: 0; font-size: 9px; color: #fff; padding: 6px 2px 1px;
+    background: linear-gradient(transparent, rgba(0,0,0,.85)); white-space: nowrap; overflow: hidden;
+    text-overflow: ellipsis; text-align: center; }
+  .hero.taken { opacity: .22; pointer-events: none; }
+  .empty { color: var(--muted); text-align: center; padding: 18px 0; grid-column: 1 / -1; }
+
+  .fallback { position: fixed; left: 0; right: 0; bottom: 0; padding: 10px 12px; background: var(--bg);
+    border-top: 1px solid var(--slot); display: none; }
+  .fallback button { width: 100%; max-width: 536px; display: block; margin: 0 auto; padding: 13px; border: 0;
+    border-radius: 10px; background: var(--accent); color: var(--accent-text); font: inherit; font-weight: 600; cursor: pointer; }
+  .fallback button:disabled { opacity: .45; }
+  .note { font-size: 12px; color: var(--muted); text-align: center; margin-top: 6px; }
+</style>
+</head>
+<body>
+  <h2><span class="dot" style="background:var(--enemy)"></span>Enemy team <small id="enemyCount">0/5</small></h2>
+  <div class="team enemy" id="enemy"></div>
+
+  <h2><span class="dot" style="background:var(--ally)"></span>Your team <small id="allyCount">0/4</small></h2>
+  <div class="team ally" id="ally"></div>
+
+  <h2>Your position</h2>
+  <div class="roles" id="roles"></div>
+
+  <div class="picker">
+    <div class="target" id="target"></div>
+    <div class="picker-head"><input id="search" type="search" placeholder="Search hero (am, pudge, лина...)" autocomplete="off"></div>
+    <div class="attrs" id="attrs"></div>
+    <div class="grid" id="grid"></div>
+  </div>
+
+  <div class="fallback" id="fallback">
+    <button id="go" disabled>Suggest picks</button>
+    <div class="note" id="note"></div>
+  </div>
+
+<script>
+(function () {
+  "use strict";
+  var tg = window.Telegram && window.Telegram.WebApp;
+  var inTelegram = !!(tg && tg.initData);
+  var ROLE_NAMES = ["Carry", "Mid", "Offlane", "Soft sup", "Hard sup"];
+  var ATTRS = [["any", "All"], ["str", "Str"], ["agi", "Agi"], ["int", "Int"], ["all", "Uni"]];
+  // short names and nicknames people type (the bot understands more; this is for the search box)
+  var NICK = {
+    "anti-mage": "am", "crystal maiden": "cm", "queen of pain": "qop", "shadow fiend": "sf nevermore",
+    "windranger": "wr windrunner", "wraith king": "wk", "outworld destroyer": "od", "skywrath mage": "sky",
+    "nature's prophet": "np furion", "ancient apparition": "aa", "faceless void": "fv void",
+    "phantom assassin": "pa", "phantom lancer": "pl", "templar assassin": "ta", "vengeful spirit": "vs venge",
+    "dragon knight": "dk", "death prophet": "dp", "keeper of the light": "kotl", "naga siren": "naga",
+    "night stalker": "ns", "storm spirit": "storm", "ember spirit": "ember", "earth spirit": "es",
+    "earthshaker": "es shaker", "void spirit": "void", "arc warden": "arc", "sand king": "sk",
+    "spirit breaker": "sb bara", "treant protector": "tree", "lone druid": "ld", "monkey king": "mk",
+    "troll warlord": "troll", "winter wyvern": "ww", "shadow shaman": "shaman rhasta", "witch doctor": "wd",
+    "legion commander": "lc", "centaur warrunner": "centaur", "bounty hunter": "bh", "dark willow": "dw",
+    "io": "wisp", "pudge": "пудж", "lina": "лина", "grimstroke": "грим", "invoker": "инвокер invo",
+    "magnus": "mag", "slardar": "slar", "tidehunter": "tide", "timbersaw": "timber", "underlord": "ul"
+  };
+
+  var params = new URLSearchParams(location.search);
+  var state = {
+    enemy: [null, null, null, null, null],
+    ally: [null, null, null, null],
+    pos: Math.min(5, Math.max(1, parseInt(params.get("p"), 10) || 2)),
+    active: { team: "enemy", i: 0 },
+    attr: "any",
+    query: ""
+  };
+  var heroes = [], byId = {};
+
+  function $(id) { return document.getElementById(id); }
+  function el(tag, cls, html) { var e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+  function haptic(kind) { try { if (inTelegram) tg.HapticFeedback.selectionChanged(); } catch (e) {} }
+  function norm(s) { return String(s).toLowerCase().replace(/[^a-zа-яёіїєґ0-9]/g, ""); }
+
+  function taken() {
+    var t = {};
+    state.enemy.concat(state.ally).forEach(function (id) { if (id) t[id] = true; });
+    return t;
+  }
+  function count(team) { return state[team].filter(Boolean).length; }
+
+  function nextEmpty() {
+    var order = [["enemy", 5], ["ally", 4]];
+    for (var k = 0; k < order.length; k++) {
+      var team = order[k][0];
+      for (var i = 0; i < order[k][1]; i++) if (!state[team][i]) return { team: team, i: i };
+    }
+    return null;
+  }
+
+  function renderTeam(team) {
+    var box = $(team); box.innerHTML = "";
+    if (team === "ally") {
+      var me = el("div", "slot me", "<b>" + state.pos + "</b>You");
+      me.title = "The pick the bot suggests";
+      box.appendChild(me);
+    }
+    state[team].forEach(function (id, i) {
+      var s = el("div", "slot");
+      var a = state.active;
+      if (a && a.team === team && a.i === i) s.classList.add("active");
+      if (id && byId[id]) {
+        var h = byId[id];
+        s.innerHTML = '<img alt="" src="' + esc(h.img) + '"><div class="label">' + esc(h.name) + '</div><div class="x">&times;</div>';
+        s.querySelector(".x").addEventListener("click", function (ev) {
+          ev.stopPropagation();
+          state[team][i] = null; state.active = { team: team, i: i }; haptic(); render();
+        });
+      } else {
+        s.textContent = "+";
+      }
+      s.addEventListener("click", function () { state.active = { team: team, i: i }; haptic(); render(); });
+      box.appendChild(s);
+    });
+  }
+
+  function renderRoles() {
+    var box = $("roles"); box.innerHTML = "";
+    ROLE_NAMES.forEach(function (name, i) {
+      var b = el("button", state.pos === i + 1 ? "on" : "", (i + 1) + "<span>" + name + "</span>");
+      b.addEventListener("click", function () { state.pos = i + 1; haptic(); render(); });
+      box.appendChild(b);
+    });
+  }
+
+  function renderAttrs() {
+    var box = $("attrs"); box.innerHTML = "";
+    ATTRS.forEach(function (a) {
+      var b = el("button", state.attr === a[0] ? "on" : "", a[1]);
+      b.addEventListener("click", function () { state.attr = a[0]; renderAttrs(); renderGrid(); });
+      box.appendChild(b);
+    });
+  }
+
+  function matches(h, q) {
+    if (!q) return true;
+    var key = norm(h.name) + " " + (NICK[h.name.toLowerCase()] || "").split(" ").map(norm).join(" ");
+    return key.indexOf(q) !== -1;
+  }
+
+  function renderGrid() {
+    var box = $("grid"); box.innerHTML = "";
+    var t = taken(), q = norm(state.query), shown = 0;
+    heroes.forEach(function (h) {
+      if (state.attr !== "any" && h.attr !== state.attr) return;
+      if (!matches(h, q)) return;
+      shown++;
+      var b = el("button", "hero" + (t[h.id] ? " taken" : ""));
+      b.innerHTML = '<img loading="lazy" alt="" src="' + esc(h.img) + '"><span>' + esc(h.name) + "</span>";
+      b.addEventListener("click", function () { choose(h.id); });
+      box.appendChild(b);
+    });
+    if (!shown) box.appendChild(el("div", "empty", "No hero found"));
+  }
+
+  function renderTarget() {
+    var a = state.active, txt;
+    if (!a) txt = "Draft full. Tap a slot to change it.";
+    else txt = "Picking for <b>" + (a.team === "enemy" ? "enemy" : "ally") + " slot " + (a.i + 1) + "</b>";
+    $("target").innerHTML = txt;
+  }
+
+  function choose(id) {
+    var a = state.active || nextEmpty();
+    if (!a) return;
+    state[a.team][a.i] = id;
+    state.active = nextEmpty();
+    state.query = ""; $("search").value = "";
+    haptic();
+    render();
+  }
+
+  function payload() {
+    return JSON.stringify({
+      v: 1,
+      e: state.enemy.filter(Boolean),
+      a: state.ally.filter(Boolean),
+      p: state.pos
+    });
+  }
+
+  function ready() { return count("enemy") + count("ally") > 0; }
+
+  function submit() {
+    if (!ready()) return;
+    if (inTelegram) tg.sendData(payload());
+    else $("note").textContent = "Preview only. Open this from the bot in Telegram to get picks. Data: " + payload();
+  }
+
+  function renderSubmit() {
+    var label = "Suggest picks for pos " + state.pos;
+    if (inTelegram) {
+      var mb = tg.MainButton;
+      mb.setText(label);
+      if (ready()) { mb.enable(); mb.show(); } else { mb.hide(); }
+    } else {
+      $("go").textContent = label;
+      $("go").disabled = !ready();
+    }
+  }
+
+  function render() {
+    renderTeam("enemy"); renderTeam("ally"); renderRoles(); renderTarget(); renderGrid(); renderSubmit();
+    $("enemyCount").textContent = count("enemy") + "/5";
+    $("allyCount").textContent = count("ally") + "/4";
+  }
+
+  $("search").addEventListener("input", function (e) { state.query = e.target.value; renderGrid(); });
+  $("search").addEventListener("keydown", function (e) {
+    if (e.key !== "Enter") return;
+    var first = document.querySelector(".grid .hero:not(.taken)");
+    if (first) first.click();
+  });
+  $("go").addEventListener("click", submit);
+
+  if (inTelegram) {
+    tg.ready(); tg.expand();
+    tg.MainButton.onClick(submit);
+  } else {
+    $("fallback").style.display = "block";
+  }
+  renderAttrs();
+
+  fetch("heroes.json").then(function (r) { return r.json(); }).then(function (list) {
+    heroes = list;
+    list.forEach(function (h) { byId[h.id] = h; });
+    render();
+  }).catch(function () {
+    $("grid").innerHTML = '<div class="empty">Could not load heroes. Close and reopen.</div>';
+  });
+})();
+</script>
+</body>
+</html>
